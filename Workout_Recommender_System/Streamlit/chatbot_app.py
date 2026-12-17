@@ -4,10 +4,8 @@ Ultimate Workout Recommender - Strict Cyclic Flow with Robust Detection
 
 import streamlit as st
 import pandas as pd
-import numpy as np
 from pathlib import Path
-import os
-from sklearn.metrics.pairwise import cosine_similarity
+from typing import Any
 import ollama
 
 # ----------------------------------------
@@ -159,14 +157,12 @@ def filter_exercises(df, body_group, equipment, goal):
 # ----------------------------------------
 # LLM FALLBACK
 # ----------------------------------------
-import time
-
-# ----------------------------------------
 # IMPROVED LLM FALLBACK WITH TIMEOUT & SAFETY
 # ----------------------------------------
 LLM_MODEL="phi3:mini"  # or "llama3.2:3b"
 
-def llm_fallback(query: str, state: dict) -> str:
+
+def llm_fallback(query: str, state: dict[str, Any]) -> str:
     # First, check if user wants to change something — handle FAST without LLM
     lower = query.lower()
 
@@ -204,7 +200,7 @@ def llm_fallback(query: str, state: dict) -> str:
     # Only now try LLM — with timeout
     context = f"""
 You are a super friendly and motivating fitness coach.
-Current plan: {goal_details.get(state.get('goal'), {}).get('name', 'Unknown')} 
+Current plan: {goal_details.get(state.get('goal') or "", {}).get('name', 'Unknown')}
 for {state.get('body_group', 'not set').title()} with {state.get('equipment', 'any').title()} equipment.
 
 User says: "{query}"
@@ -221,7 +217,7 @@ If they want to change something, suggest: "say 'change to legs'" or "use dumbbe
             options={"temperature": 0.8, "num_predict": 200}
         )
         return response["response"].strip()
-    except Exception as e:
+    except Exception:
         # Graceful fallback if Ollama fails
         return ("😅 Oops! My brain is taking a quick water break. 💧\n\n"
                 "You can still:\n"
@@ -234,7 +230,7 @@ If they want to change something, suggest: "say 'change to legs'" or "use dumbbe
 # ----------------------------------------
 # CHATBOT RESPONSE
 # ----------------------------------------
-def chatbot_response(user_input: str, state: dict) -> tuple[str, dict]:
+def chatbot_response(user_input: str, state: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     lower = user_input.lower().strip()
 
     # PHASE 1: Goal
@@ -288,7 +284,9 @@ def chatbot_response(user_input: str, state: dict) -> tuple[str, dict]:
 
         # Fast rule-based overrides (always check these first)
         if "detail" in lower or "explain" in lower or "how" in lower or "form" in lower:
-            recs = state["recommendations"]
+            recs = state.get("recommendations")
+            if not isinstance(recs, pd.DataFrame):
+                return "Please choose your equipment first so I can create a workout plan.", state
             resp = "**📋 Exercise Details**\n\n"
             for _, row in recs.head(6).iterrows():
                 link = get_tutorial_link(row)
